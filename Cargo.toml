@@ -1,12 +1,17 @@
 [package]
 name = "lprobe"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
-description = "Local health check probe for hardened containers (HTTP)"
+description = "Local health check probe for hardened containers (HTTP + gRPC, optional TLS)"
 license = "Apache-2.0"
 publish = false
 
 [dependencies]
+# TLS + HPACK only — no HTTP/gRPC framework crates. Transport/framing is our code.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls-pemfile = "2"
+webpki-roots = "0.26"
+hpack = "0.3"
 
 [profile.release]
 lto = true

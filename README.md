@@ -14,17 +14,29 @@
 # Why LProbe?
 A command-line tool to perform Local Health Check Probes inside Container Images (ECS, Docker, Kubernetes). When your container gets breached, the intruder/attacker can use tools like wget or curl to download more tools for further exploitation and lateral movement within your system. Thus we developed LProbe as wget/curl replacement for hardened and secure container images.
 
-Implemented in Rust with **zero crate dependencies** (stdlib only). HTTP loopback probes only — the surface used by `examples/`.
+Implemented in Rust. Direct crate deps are TLS/HPACK only (`rustls`, `rustls-pemfile`, `webpki-roots`, `hpack`) — HTTP/1.1 and gRPC health framing are in-tree.
 
 ## HOW TO
-### Local Run
+### Local Run (HTTP)
 ```shell
 ./lprobe -port=8080 -endpoint=/
 ```
 
+### Local Run (gRPC)
+```shell
+./lprobe -mode=grpc -port=50051
+```
+
+### TLS
+```shell
+./lprobe -mode=http -port=8443 -endpoint=/healthz -tls -tls-ca-cert=/certs/ca.pem
+./lprobe -mode=grpc -port=443 -tls -tls-no-verify
+./lprobe -mode=grpc -port=443 -tls -tls-client-cert=client.pem -tls-client-key=client.key -tls-server-name=localhost
+```
+
 ### Add to a Container Image (binary release)
 ```
-ARG LPROBE_VERSION=v0.3.0
+ARG LPROBE_VERSION=v0.4.0
 ARG TARGETPLATFORM
 RUN case ${TARGETPLATFORM} in \
          "linux/amd64")  LPROBE_ARCH=amd64  ;; \
@@ -46,10 +58,7 @@ COPY --from=ghcr.io/fivexl/lprobe:latest /lprobe /bin/lprobe
 HEALTHCHECK --interval=15s --timeout=5s --start-period=5s --retries=3 CMD [ "lprobe", "-mode=http", "-port=8080", "-endpoint=/healthz" ]
 ```
 
-See `examples/Dockerfile` for a full nginx sample:
-```
-CMD ["lprobe", "-mode=http", "-port=80", "-endpoint=/"]
-```
+See `examples/Dockerfile` for a full nginx sample.
 
 ### ECS Healthcheck
 ```
@@ -77,14 +86,24 @@ spec:
 ### Flags
 | Flag | Default | Notes |
 |------|---------|-------|
-| `-mode` | `http` | only `http` |
+| `-mode` | `http` | `http` or `grpc` |
 | `-port` | `8080` | loopback port |
 | `-endpoint` | `/` | HTTP path |
 | `-http-codes` | `200-299` | codes / ranges |
+| `-service` | `""` | gRPC health service name |
 | `-user-agent` | `lprobe` | request UA |
-| `-connect-timeout` | `1s` | dial/read timeout |
+| `-connect-timeout` | `1s` | dial timeout |
+| `-rpc-timeout` | `1s` | gRPC RPC timeout |
+| `-rpc-header` | | gRPC metadata `name: value` (repeatable) |
+| `-tls` | `false` | enable TLS |
+| `-tls-no-verify` | `false` | skip cert verify (INSECURE) |
+| `-tls-ca-cert` | | custom CA bundle |
+| `-tls-client-cert` / `-tls-client-key` | | mTLS |
+| `-tls-server-name` | | SNI / verify name |
 | `-ipv6` | `false` | use `::1` |
 | `-v` | `false` | verbose |
+
+Not ported from the Go release: `-alts`, `-spiffe`, `-gzip` (rejected with a clear error).
 
 # Dev Guide
 ```
@@ -92,7 +111,6 @@ cargo test
 cargo build --release
 ./target/release/lprobe -mode=http -port=8080 -endpoint=/
 ./scripts/test.sh
-# optional local static linux binary / image from source:
 docker build -f Dockerfile.source -t lprobe:local .
 ```
 
@@ -111,12 +129,11 @@ gh attestation verify lprobe-linux-amd64 -R fivexl/lprobe
 
 Container image:
 ```shell
-cosign verify ghcr.io/fivexl/lprobe:0.3.0 \
+cosign verify ghcr.io/fivexl/lprobe:0.4.0 \
   --certificate-identity-regexp '^https://github\.com/fivexl/lprobe/\.github/workflows/ci\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://ghcr.io/fivexl/lprobe:0.3.0 -R fivexl/lprobe
+gh attestation verify oci://ghcr.io/fivexl/lprobe:0.4.0 -R fivexl/lprobe
 ```
-SBOM is attached to each platform image (`*-amd64`, `*-arm64v8`); read with `cosign verify-attestation --type spdxjson`.
 
 Published artifacts on each `v*` tag:
 - Binaries: `lprobe-linux-{amd64,arm64}`, `lprobe-darwin-{amd64,arm64}`, `lprobe-windows-{amd64,arm64}.exe`

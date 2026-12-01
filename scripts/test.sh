@@ -57,5 +57,15 @@ if [[ "$rc" -eq 0 ]]; then
   exit 1
 fi
 
+echo "### FAIL gRPC Check Test"
+set +e
+"$BIN" -mode=grpc -port=7777 -v
+rc=$?
+set -e
+if [[ "$rc" -eq 0 ]]; then
+  echo "FAIL gRPC test failed (expected non-zero)"
+  exit 1
+fi
+
 echo "All good"
 exit 0

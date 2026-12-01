@@ -32,16 +32,22 @@ jobs:
     - name: Install Rust stable
       uses: dtolnay/rust-toolchain@stable
 
-    - name: Zero crate dependencies
+    - name: Dependency allowlist
       run: |
         set -euo pipefail
-        awk '
+        # Direct deps must stay TLS/HPACK-only (no gRPC/HTTP frameworks).
+        allowed='^(rustls|rustls-pemfile|webpki-roots|hpack)$'
+        awk -F' = ' '
           /^\[dependencies\]/ { in_deps=1; next }
           /^\[/ { in_deps=0 }
-          in_deps && NF && $0 !~ /^[[:space:]]*#/ { print; found=1 }
-          END { exit found ? 1 : 0 }
-        ' Cargo.toml
-        test "$(grep -c '^name = ' Cargo.lock)" -eq 1
+          in_deps && /^[a-zA-Z0-9_-]+/ {
+            name=$1
+            gsub(/[ \t{].*/, "", name)
+            print name
+          }
+        ' Cargo.toml | while read -r name; do
+          echo "$name" | grep -Eq "$allowed" || { echo "unexpected dep: $name"; exit 1; }
+        done
 
     - name: Run test.sh
       run: bash scripts/test.sh
