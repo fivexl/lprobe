@@ -1,24 +1,15 @@
-### v0.0.6
+# Changelog
 
-- container images with lprobe inside. ghcr.io as registry. 
+## 0.3.0
+- Rewrite in Rust with zero crate dependencies (stdlib HTTP/1.1 client)
+- Scope: HTTP loopback probes as used by `examples/` (`-mode=http`, `-port`, `-endpoint`, plus HTTP helpers)
+- Dropped gRPC / TLS / SPIFFE / ALTS (required third-party crates; not used in examples)
+- CI/CD: GitHub Release binaries (linux/darwin/windows × amd64/arm64), `ghcr.io/fivexl/lprobe` multi-arch images (`*-amd64` / `*-arm64v8` + manifests), checksums, cosign keyless sign, SBOM + provenance attestations
 
-### v0.0.5
+## 0.2.x
+- Prior Go releases (see git history)
 
-- http mode features: tls-ca-cert, tls-client-cert, tls-client-key, tls-server-name
-- new feature: ipv6 [::1]
-
-### v0.0.4
-
-- http mode features: tls-no-verify, connect-timeout, user-agent 
-
-### v0.0.3
-
-- init optimization
-
-### v0.0.2
-
+## Earlier
+- container images with lprobe inside. ghcr.io as registry.
+- http mode
 - grpc mode
-
-### v0.0.1
-
-- first version

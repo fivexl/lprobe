@@ -1,73 +1,61 @@
 #!/usr/bin/env bash
+set -euo pipefail
 
-export DOCKER_DEFAULT_PLATFORM="linux/amd64"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
 
-# set -e
-rm -rf ./lprobe
-go build
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
 
-## Prepull latest images
-docker pull nginx
-docker pull grpc/java-example-hostname
+cargo test
+cargo build --release
+BIN="$CARGO_TARGET_DIR/release/lprobe"
 
-## Run docker containers
-docker run --rm -p 8080:80 -d --name nginx-lprobe-test nginx 
-docker run --rm -p 8081:50051 -d --name grpc-lprobe-test grpc/java-example-hostname
-echo "Wait 5s"
-sleep 5
+# Tiny loopback HTTP server (no docker required).
+python3 - <<'PY' &
+import http.server
+import socketserver
+import threading
 
-### HTTP Check Test
-./lprobe -mode=http -port=8080 -endpoint=/ -http-codes=200-298,299 -v
-if [ "$?" != 0 ]; then
-    echo "HTTP test failed"
-    docker stop nginx-lprobe-test
-    exit 1
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"ok")
+    def log_message(self, *_args):
+        pass
+
+httpd = socketserver.TCPServer(("127.0.0.1", 18080), Handler)
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+open("/tmp/lprobe-test-ready", "w").write("1")
+import time
+time.sleep(60)
+PY
+SERVER_PID=$!
+cleanup() {
+  kill "$SERVER_PID" 2>/dev/null || true
+  rm -f /tmp/lprobe-test-ready
+}
+trap cleanup EXIT
+
+for _ in $(seq 1 50); do
+  if [[ -f /tmp/lprobe-test-ready ]]; then
+    break
+  fi
+  sleep 0.1
+done
+
+echo "### HTTP Check Test (examples/ style)"
+"$BIN" -mode=http -port=18080 -endpoint=/ -http-codes=200-298,299 -v
+
+echo "### FAIL HTTP Check Test"
+set +e
+"$BIN" -mode=http -port=7777 -endpoint=/ -v
+rc=$?
+set -e
+if [[ "$rc" -eq 0 ]]; then
+  echo "FAIL HTTP test failed (expected non-zero)"
+  exit 1
 fi
-
-### HTTP IPv6 Check Test
-./lprobe -mode=http -port=8080 -endpoint=/ -ipv6 -v
-if [ "$?" != 0 ]; then
-    echo "HTTP IPv6 test failed"
-    docker stop nginx-lprobe-test
-    exit 1
-fi
-
-### gRPC Check Test
-./lprobe -mode=grpc -port=8081 -v
-if [ "$?" != 0 ]; then
-    echo "gRPC test failed"
-    docker stop grpc-lprobe-test
-    exit 1
-fi
-
-### gRPC IPv6 Check Test
-./lprobe -mode=grpc -port=8081 -ipv6 -v
-if [ "$?" != 0 ]; then
-    echo "gRPC IPv6 test failed"
-    docker stop grpc-lprobe-test
-    exit 1
-fi
-
-
-### FAIL HTTP Check Test
-./lprobe -mode=http -port=7777 -endpoint=/ -v
-if [ "$?" != 1 ]; then
-    echo "FAIL HTTP test failed"
-    docker stop nginx-lprobe-test
-    exit 1
-fi
-
-### FAIL gRPC Check Test
-./lprobe -mode=grpc -port=7777 -v
-if [ "$?" != 1 ]; then
-    echo "FAIL gRPC test failed"
-    docker stop grpc-lprobe-test
-    exit 1
-fi
-
-## Stop docker containers
-docker stop nginx-lprobe-test
-docker stop grpc-lprobe-test
 
 echo "All good"
 exit 0

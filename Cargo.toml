@@ -1,0 +1,16 @@
+[package]
+name = "lprobe"
+version = "0.3.0"
+edition = "2021"
+description = "Local health check probe for hardened containers (HTTP)"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+opt-level = "z"

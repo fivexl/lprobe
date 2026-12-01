@@ -14,21 +14,17 @@
 # Why LProbe?
 A command-line tool to perform Local Health Check Probes inside Container Images (ECS, Docker, Kubernetes). When your container gets breached, the intruder/attacker can use tools like wget or curl to download more tools for further exploitation and lateral movement within your system. Thus we developed LProbe as wget/curl replacement for hardened and secure container images.
 
+Implemented in Rust with **zero crate dependencies** (stdlib only). HTTP loopback probes only — the surface used by `examples/`.
+
 ## HOW TO
 ### Local Run
 ```shell
 ./lprobe -port=8080 -endpoint=/
 ```
 
-### Local Run for gRPC
-```shell
-./lprobe -port=8080 -mode=grpc
+### Add to a Container Image (binary release)
 ```
-
-### Add to a Container Image
-You can bundle the statically compiled LProbe in your container image. Choose a binary release and download it in your Dockerfile:
-```
-ARG LPROBE_VERSION=v0.0.6
+ARG LPROBE_VERSION=v0.3.0
 ARG TARGETPLATFORM
 RUN case ${TARGETPLATFORM} in \
          "linux/amd64")  LPROBE_ARCH=amd64  ;; \
@@ -42,15 +38,20 @@ RUN case ${TARGETPLATFORM} in \
 ### Add to a Container Image from the LProbe Container
 ```
 FROM scratch
-COPY --from=ghcr.io/fivexl/lprobe:0.0.6 /lprobe /bin/lprobe
+COPY --from=ghcr.io/fivexl/lprobe:latest /lprobe /bin/lprobe
 ```
 
-### Docker Healthcheck 
+### Docker Healthcheck
 ```
 HEALTHCHECK --interval=15s --timeout=5s --start-period=5s --retries=3 CMD [ "lprobe", "-mode=http", "-port=8080", "-endpoint=/healthz" ]
 ```
 
-### ECS Healthcheck 
+See `examples/Dockerfile` for a full nginx sample:
+```
+CMD ["lprobe", "-mode=http", "-port=80", "-endpoint=/"]
+```
+
+### ECS Healthcheck
 ```
 [ "CMD", "lprobe", "-port=8080", "-endpoint=/healthz"]
 ```
@@ -73,33 +74,30 @@ spec:
       initialDelaySeconds: 10
 ```
 
-### It is possible to use Lprobe as mounted volume 
+### Flags
+| Flag | Default | Notes |
+|------|---------|-------|
+| `-mode` | `http` | only `http` |
+| `-port` | `8080` | loopback port |
+| `-endpoint` | `/` | HTTP path |
+| `-http-codes` | `200-299` | codes / ranges |
+| `-user-agent` | `lprobe` | request UA |
+| `-connect-timeout` | `1s` | dial/read timeout |
+| `-ipv6` | `false` | use `::1` |
+| `-v` | `false` | verbose |
 
-To use Lprobe via volume mounts, you need to download the Lprobe binary and place it in the volume. Here is how you can do it:
-
-1. Download the Lprobe binary:
+# Dev Guide
 ```
-wget -qO ./Lprobe https://github.com/fivexl/lprobe/releases/download/v0.1.5/lprobe-linux-amd64
-chmod +x ./Lprobe
-```
-
-2. Update your Docker Compose file to mount the Lprobe binary:
-```
-services:
-  nginx:
-    image: nginx:latest
-    volumes:
-      - ./Lprobe:/Lprobe
-    healthcheck:
-      test: /Lprobe -mode=http -port=80 -endpoint=/
-      interval: 60s
-      retries: 3
-      start_period: 10s
-      timeout: 3s
+cargo test
+cargo build --release
+./target/release/lprobe -mode=http -port=8080 -endpoint=/
+./scripts/test.sh
+# optional local static linux binary / image from source:
+docker build -f Dockerfile.source -t lprobe:local .
 ```
 
 ### Verify a Release
-Releases from v0.2.3 on are signed keylessly by this repository's CI workflow and carry SPDX SBOMs and build provenance.
+Releases are signed keylessly by this repository's CI and carry SPDX SBOMs and build provenance.
 
 Binaries: check the checksum file's signature, then the binary against it.
 ```shell
@@ -113,31 +111,16 @@ gh attestation verify lprobe-linux-amd64 -R fivexl/lprobe
 
 Container image:
 ```shell
-cosign verify ghcr.io/fivexl/lprobe:0.2.3 \
+cosign verify ghcr.io/fivexl/lprobe:0.3.0 \
   --certificate-identity-regexp '^https://github\.com/fivexl/lprobe/\.github/workflows/ci\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://ghcr.io/fivexl/lprobe:0.2.3 -R fivexl/lprobe
+gh attestation verify oci://ghcr.io/fivexl/lprobe:0.3.0 -R fivexl/lprobe
 ```
-The SBOM is attached to each platform image (`0.2.3-amd64`, `0.2.3-arm64v8`); read it with `cosign verify-attestation --type spdxjson` and the same identity flags.
+SBOM is attached to each platform image (`*-amd64`, `*-arm64v8`); read with `cosign verify-attestation --type spdxjson`.
 
-# Dev Guide
-```
-export GO111MODULE=on
-go mod init lprobe
-go mod tidy
-go run .
-```
-
-```
-go mod edit -go=1.21
-go get -u -t -x ./...
-go mod tidy
-```
-
-# Source Code Used
-- https://github.com/grpc-ecosystem/grpc-health-probe
-
-
+Published artifacts on each `v*` tag:
+- Binaries: `lprobe-linux-{amd64,arm64}`, `lprobe-darwin-{amd64,arm64}`, `lprobe-windows-{amd64,arm64}.exe`
+- Image: `ghcr.io/fivexl/lprobe:<ver>` (+ `latest`, `*-amd64`, `*-arm64v8`)
 
 ## Weekly Review Link
 
