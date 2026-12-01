@@ -14,21 +14,29 @@
 # Why LProbe?
 A command-line tool to perform Local Health Check Probes inside Container Images (ECS, Docker, Kubernetes). When your container gets breached, the intruder/attacker can use tools like wget or curl to download more tools for further exploitation and lateral movement within your system. Thus we developed LProbe as wget/curl replacement for hardened and secure container images.
 
+Implemented in Rust. Direct crate deps are TLS/HPACK only (`rustls`, `rustls-pemfile`, `webpki-roots`, `hpack`) — HTTP/1.1 and gRPC health framing are in-tree.
+
 ## HOW TO
-### Local Run
+### Local Run (HTTP)
 ```shell
 ./lprobe -port=8080 -endpoint=/
 ```
 
-### Local Run for gRPC
+### Local Run (gRPC)
 ```shell
-./lprobe -port=8080 -mode=grpc
+./lprobe -mode=grpc -port=50051
 ```
 
-### Add to a Container Image
-You can bundle the statically compiled LProbe in your container image. Choose a binary release and download it in your Dockerfile:
+### TLS
+```shell
+./lprobe -mode=http -port=8443 -endpoint=/healthz -tls -tls-ca-cert=/certs/ca.pem
+./lprobe -mode=grpc -port=443 -tls -tls-no-verify
+./lprobe -mode=grpc -port=443 -tls -tls-client-cert=client.pem -tls-client-key=client.key -tls-server-name=localhost
 ```
-ARG LPROBE_VERSION=v0.0.6
+
+### Add to a Container Image (binary release)
+```
+ARG LPROBE_VERSION=v0.4.0
 ARG TARGETPLATFORM
 RUN case ${TARGETPLATFORM} in \
          "linux/amd64")  LPROBE_ARCH=amd64  ;; \
@@ -42,15 +50,17 @@ RUN case ${TARGETPLATFORM} in \
 ### Add to a Container Image from the LProbe Container
 ```
 FROM scratch
-COPY --from=ghcr.io/fivexl/lprobe:0.0.6 /lprobe /bin/lprobe
+COPY --from=ghcr.io/fivexl/lprobe:latest /lprobe /bin/lprobe
 ```
 
-### Docker Healthcheck 
+### Docker Healthcheck
 ```
 HEALTHCHECK --interval=15s --timeout=5s --start-period=5s --retries=3 CMD [ "lprobe", "-mode=http", "-port=8080", "-endpoint=/healthz" ]
 ```
 
-### ECS Healthcheck 
+See `examples/Dockerfile` for a full nginx sample.
+
+### ECS Healthcheck
 ```
 [ "CMD", "lprobe", "-port=8080", "-endpoint=/healthz"]
 ```
@@ -73,33 +83,39 @@ spec:
       initialDelaySeconds: 10
 ```
 
-### It is possible to use Lprobe as mounted volume 
+### Flags
+| Flag | Default | Notes |
+|------|---------|-------|
+| `-mode` | `http` | `http` or `grpc` |
+| `-port` | `8080` | loopback port |
+| `-endpoint` | `/` | HTTP path |
+| `-http-codes` | `200-299` | codes / ranges |
+| `-service` | `""` | gRPC health service name |
+| `-user-agent` | `lprobe` | request UA |
+| `-connect-timeout` | `1s` | dial timeout |
+| `-rpc-timeout` | `1s` | gRPC RPC timeout |
+| `-rpc-header` | | gRPC metadata `name: value` (repeatable) |
+| `-tls` | `false` | enable TLS |
+| `-tls-no-verify` | `false` | skip cert verify (INSECURE) |
+| `-tls-ca-cert` | | custom CA bundle |
+| `-tls-client-cert` / `-tls-client-key` | | mTLS |
+| `-tls-server-name` | | SNI / verify name |
+| `-ipv6` | `false` | use `::1` |
+| `-v` | `false` | verbose |
 
-To use Lprobe via volume mounts, you need to download the Lprobe binary and place it in the volume. Here is how you can do it:
+Not ported from the Go release: `-alts`, `-spiffe`, `-gzip` (rejected with a clear error).
 
-1. Download the Lprobe binary:
+# Dev Guide
 ```
-wget -qO ./Lprobe https://github.com/fivexl/lprobe/releases/download/v0.1.5/lprobe-linux-amd64
-chmod +x ./Lprobe
-```
-
-2. Update your Docker Compose file to mount the Lprobe binary:
-```
-services:
-  nginx:
-    image: nginx:latest
-    volumes:
-      - ./Lprobe:/Lprobe
-    healthcheck:
-      test: /Lprobe -mode=http -port=80 -endpoint=/
-      interval: 60s
-      retries: 3
-      start_period: 10s
-      timeout: 3s
+cargo test
+cargo build --release
+./target/release/lprobe -mode=http -port=8080 -endpoint=/
+./scripts/test.sh
+docker build -f Dockerfile.source -t lprobe:local .
 ```
 
 ### Verify a Release
-Releases from v0.2.3 on are signed keylessly by this repository's CI workflow and carry SPDX SBOMs and build provenance.
+Releases are signed keylessly by this repository's CI and carry SPDX SBOMs and build provenance.
 
 Binaries: check the checksum file's signature, then the binary against it.
 ```shell
@@ -113,31 +129,15 @@ gh attestation verify lprobe-linux-amd64 -R fivexl/lprobe
 
 Container image:
 ```shell
-cosign verify ghcr.io/fivexl/lprobe:0.2.3 \
+cosign verify ghcr.io/fivexl/lprobe:0.4.0 \
   --certificate-identity-regexp '^https://github\.com/fivexl/lprobe/\.github/workflows/ci\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
-gh attestation verify oci://ghcr.io/fivexl/lprobe:0.2.3 -R fivexl/lprobe
-```
-The SBOM is attached to each platform image (`0.2.3-amd64`, `0.2.3-arm64v8`); read it with `cosign verify-attestation --type spdxjson` and the same identity flags.
-
-# Dev Guide
-```
-export GO111MODULE=on
-go mod init lprobe
-go mod tidy
-go run .
+gh attestation verify oci://ghcr.io/fivexl/lprobe:0.4.0 -R fivexl/lprobe
 ```
 
-```
-go mod edit -go=1.21
-go get -u -t -x ./...
-go mod tidy
-```
-
-# Source Code Used
-- https://github.com/grpc-ecosystem/grpc-health-probe
-
-
+Published artifacts on each `v*` tag:
+- Binaries: `lprobe-linux-{amd64,arm64}`, `lprobe-darwin-{amd64,arm64}`, `lprobe-windows-{amd64,arm64}.exe`
+- Image: `ghcr.io/fivexl/lprobe:<ver>` (+ `latest`, `*-amd64`, `*-arm64v8`)
 
 ## Weekly Review Link
 

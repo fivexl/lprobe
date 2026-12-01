@@ -1,0 +1,15 @@
+# syntax=docker/dockerfile:1
+# Local/dev image built from source (static musl). Release CI uses Dockerfile + prebuilt binary.
+FROM rust:1-alpine AS build
+RUN apk add --no-cache musl-dev binutils
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY src ./src
+ENV RUSTFLAGS="-C target-feature=+crt-static"
+RUN cargo build --release \
+ && cp target/release/lprobe /lprobe \
+ && strip /lprobe
+
+FROM scratch
+COPY --from=build /lprobe /lprobe
+ENTRYPOINT ["/lprobe"]

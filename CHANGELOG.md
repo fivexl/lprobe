@@ -1,24 +1,14 @@
-### v0.0.6
+# Changelog
 
-- container images with lprobe inside. ghcr.io as registry. 
+## 0.4.0
+- Restore **gRPC** health checks (`grpc.health.v1.Health/Check`) with in-tree HTTP/2 + protobuf framing
+- Restore **TLS** for HTTP and gRPC via `rustls` (`-tls`, `-tls-no-verify`, CA/mTLS/SNI flags)
+- Direct deps limited to: `rustls`, `rustls-pemfile`, `webpki-roots`, `hpack`
+- Still unsupported (explicit error): `-alts`, `-spiffe`, `-gzip`
 
-### v0.0.5
+## 0.3.0
+- Rewrite in Rust (HTTP loopback probes)
+- CI/CD: GitHub Release binaries, multi-arch `ghcr.io/fivexl/lprobe` images, checksums, cosign, SBOM + provenance
 
-- http mode features: tls-ca-cert, tls-client-cert, tls-client-key, tls-server-name
-- new feature: ipv6 [::1]
-
-### v0.0.4
-
-- http mode features: tls-no-verify, connect-timeout, user-agent 
-
-### v0.0.3
-
-- init optimization
-
-### v0.0.2
-
-- grpc mode
-
-### v0.0.1
-
-- first version
+## 0.2.x
+- Prior Go releases (see git history)
