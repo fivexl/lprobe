@@ -155,6 +155,7 @@ jobs:
       run: |
         set -euo pipefail
         cp dist/lprobe-linux-amd64 lprobe
+        chmod 0755 lprobe
         docker buildx build --platform linux/amd64 -t ${{ env.IMAGE }}:ci-amd64 --load .
         docker run --rm ${{ env.IMAGE }}:ci-amd64 -h
 
@@ -226,6 +227,7 @@ jobs:
         set -euo pipefail
         ver="${{ steps.ver.outputs.version }}"
         cp dist/lprobe-linux-amd64 lprobe
+        chmod 0755 lprobe
         docker buildx build \
           --platform linux/amd64 \
           --provenance=false \
@@ -246,6 +248,7 @@ jobs:
         set -euo pipefail
         ver="${{ steps.ver.outputs.version }}"
         cp dist/lprobe-linux-arm64 lprobe
+        chmod 0755 lprobe
         docker buildx build \
           --platform linux/arm64 \
           --provenance=false \
